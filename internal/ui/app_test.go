@@ -74,14 +74,52 @@ func press(a *App, key string) tea.Cmd {
 
 func viewText(a *App) string { return a.View().Content }
 
+func TestAppKeepsConfigTogglesWhenTheStateDidNotRecordThem(t *testing.T) {
+	// A first run (or --config with no state:) has an all-nil StateConfig.
+	// The config file's process toggles must survive that: a zero-value
+	// state block must not silently override a hand-written value.
+	cfg := appConfig(false)
+	cfg.Process.ShowIdle = true
+	cfg.Process.ProcessTree = true
+	cfg.Process.FullCommand = true
+	app := NewApp(AppOptions{Config: cfg})
+	if !app.view.Filter.ShowIdle || !app.view.Tree || !app.view.FullCommand {
+		t.Fatalf("config toggles were overridden by an unrecorded state: "+
+			"idle=%v tree=%v full=%v", app.view.Filter.ShowIdle, app.view.Tree, app.view.FullCommand)
+	}
+}
+
+func TestAppSurfacesConfigurationWarningsOnStartup(t *testing.T) {
+	cfg := appConfig(false)
+	cfg.Warnings = []string{"process.max_rows invalid", "ui.theme unknown"}
+	app := NewApp(AppOptions{Config: cfg})
+	if got, want := app.Status(), "process.max_rows invalid (+1 more)"; got != want {
+		t.Fatalf("startup status = %q, want %q", got, want)
+	}
+}
+
+func TestAppAppliesTheProcessFiltersFromTheConfig(t *testing.T) {
+	// min_usage_percent and hide_kernel_threads are documented config keys;
+	// they must reach the filter state rather than being parsed and dropped.
+	cfg := appConfig(false)
+	cfg.Process.ShowIdle = true
+	cfg.Process.MinUsagePercent = 5
+	cfg.Process.HideKernelThreads = true
+	app := NewApp(AppOptions{Config: cfg})
+	if app.view.Filter.MinUsagePercent != 5 || !app.view.Filter.HideKernelThreads {
+		t.Fatalf("filters = %+v, want min usage 5%% and kernel threads hidden", app.view.Filter)
+	}
+}
+
 func TestAppStartsFromTheSavedState(t *testing.T) {
 	cfg := appConfig(false)
 	theme, interval, sort := "dracula", 250, "vram"
 	reverse := true
+	showIdle, tree, full, overview := true, true, true, true
 	cfg.State = config.StateConfig{
 		Theme: &theme, IntervalMs: &interval, Sort: &sort, SortReverse: &reverse,
-		Filter: "render", ShowIdle: true, ProcessTree: true,
-		FullCommand: true, Overview: true, GpuIndex: 1,
+		Filter: "render", ShowIdle: &showIdle, ProcessTree: &tree,
+		FullCommand: &full, Overview: &overview, GpuIndex: 1,
 	}
 	app := NewApp(AppOptions{Config: cfg})
 	if app.view.ThemeName != "dracula" || app.view.IntervalS != 0.25 {
@@ -272,6 +310,33 @@ func TestAppQuitSavesStateAndClosesTheRecording(t *testing.T) {
 	}
 }
 
+func TestAppCtrlCQuitsFromEveryOverlay(t *testing.T) {
+	// ctrl+c is the one key a user presses without thinking; it must not be
+	// swallowed by a modal that happens to own the keyboard.
+	for _, tc := range []struct {
+		name  string
+		open  func(a *App)
+		still bool
+	}{
+		{"filter", func(a *App) { press(a, "/") }, false},
+		{"kill", func(a *App) { press(a, "down"); press(a, "k") }, false},
+		{"help", func(a *App) { press(a, "h") }, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			app := NewApp(AppOptions{Config: appConfig(true)})
+			app.Update(snapshotMsg{snap: appSnapshot(fullMetrics(), appProcess(4242, "renderfarm")), ok: true})
+			tc.open(app)
+			cmd := press(app, "ctrl+c")
+			if cmd == nil {
+				t.Fatalf("ctrl+c returned no command; the program would hang in the %s overlay", tc.name)
+			}
+			if tc.still && app.overlay != overlayKill {
+				t.Fatalf("overlay = %v, want it preserved", app.overlay)
+			}
+		})
+	}
+}
+
 func TestAppHelpOverlayExplainsWhyKillIsDisabled(t *testing.T) {
 	app := NewApp(AppOptions{Config: appConfig(false)})
 	app.Update(tea.WindowSizeMsg{Width: 100, Height: 40})
@@ -392,6 +457,26 @@ func pageApp(t *testing.T, procs int) *App {
 	return app
 }
 
+func TestAppSelectionIsBoundedByConfiguredMaxRows(t *testing.T) {
+	cfg := appConfig(false)
+	cfg.Process.MaxRows = 2
+	app := NewApp(AppOptions{Config: cfg})
+	app.Update(tea.WindowSizeMsg{Width: 120, Height: 40})
+	app.Update(snapshotMsg{snap: appSnapshot(fullMetrics(),
+		appProcess(2000, "first"), appProcess(2001, "second"), appProcess(2002, "third")), ok: true})
+	if app.tablePageSize != 2 {
+		t.Fatalf("table page size = %d, want config cap 2", app.tablePageSize)
+	}
+	press(app, "end")
+	if got := selectedPID(app); got != 2001 {
+		t.Fatalf("end selected pid %d, want last visible pid 2001", got)
+	}
+	press(app, "down")
+	if got := selectedPID(app); got != 2001 {
+		t.Fatalf("down selected pid %d past the configured row cap", got)
+	}
+}
+
 func selectedPID(app *App) int {
 	if app.view.Selected == nil {
 		return -1
@@ -404,11 +489,11 @@ func selectedPID(app *App) int {
 	return -1
 }
 
-func TestHomeAndEndJumpToTheEndsOfTheList(t *testing.T) {
+func TestHomeAndEndJumpToTheEndsOfTheVisibleRows(t *testing.T) {
 	app := pageApp(t, 30)
 	press(app, "end")
-	if got := selectedPID(app); got != 2029 {
-		t.Fatalf("end selected pid %d, want the last row 2029", got)
+	if got := selectedPID(app); got != 2019 {
+		t.Fatalf("end selected pid %d, want the last configured row 2019", got)
 	}
 	press(app, "home")
 	if got := selectedPID(app); got != 2000 {
@@ -431,13 +516,20 @@ func TestPageDownMovesByOneVisiblePage(t *testing.T) {
 }
 
 func TestPageSizeEstimateMatchesTheLayoutBudget(t *testing.T) {
-	// 40 rows, one device: header 3 + footer 2 leave 35; the table is a third.
-	if got := estimatePageSize(120, 40, 1); got != 11 {
-		t.Fatalf("pageSize = %d, want 11", got)
+	// 40 rows, one device: the renderer gives 11 framed rows to the table,
+	// of which 7 are process rows after its title, heading and borders.
+	if got := estimatePageSize(40, 1, 0); got != 7 {
+		t.Fatalf("pageSize = %d, want 7", got)
 	}
 	// Below the short-height floor there is no table to page through.
-	if got := estimatePageSize(120, 19, 1); got != 0 {
+	if got := estimatePageSize(19, 1, 0); got != 0 {
 		t.Fatalf("pageSize on a short terminal = %d, want 0", got)
+	}
+	if got := estimatePageSize(40, 1, 3); got != 3 {
+		t.Fatalf("pageSize with max_rows=3 = %d, want 3", got)
+	}
+	if got := estimatePageSize(40, 0, 0); got != 0 {
+		t.Fatalf("pageSize without a device = %d, want 0", got)
 	}
 }
 

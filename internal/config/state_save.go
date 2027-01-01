@@ -30,10 +30,10 @@ type stateSection struct {
 	ProcessSort     *string `yaml:"process_sort,omitempty"`
 	ProcessSortRev  *bool   `yaml:"process_sort_reverse,omitempty"`
 	ProcessFilter   string  `yaml:"process_filter"`
-	ShowIdle        bool    `yaml:"show_idle_processes"`
-	ShowProcessTree bool    `yaml:"show_process_tree"`
-	FullCommand     bool    `yaml:"full_command"`
-	Overview        bool    `yaml:"overview"`
+	ShowIdle        *bool   `yaml:"show_idle_processes,omitempty"`
+	ShowProcessTree *bool   `yaml:"show_process_tree,omitempty"`
+	FullCommand     *bool   `yaml:"full_command,omitempty"`
+	Overview        *bool   `yaml:"overview,omitempty"`
 	GpuIndex        int     `yaml:"gpu_index"`
 }
 

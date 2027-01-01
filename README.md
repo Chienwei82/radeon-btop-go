@@ -262,7 +262,7 @@ Python build's, but the format is YAML, so a Python-era `.toml` file is not
 read.
 
 `state:` is written by gputop itself (theme, interval, sort, filter, view
-choices) into `~/.config/gputop/config.yaml` (`$GPUTOP_STATE` overrides the
+choices) into `~/.config/gputop/gputop.yaml` (`$GPUTOP_STATE` overrides the
 path). The write is atomic and edits the parsed document in place, so the rest
 of the file — comments and key order included — is preserved.
 

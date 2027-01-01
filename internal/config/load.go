@@ -59,7 +59,7 @@ func Load(path string) Config {
 	var warnings []string
 	withState := path == ""
 
-	raw, chosen := readDocument(path, &warnings)
+	raw, _ := readDocument(path, &warnings)
 
 	for name, value := range raw {
 		if !knownRootKey(name) {
@@ -82,7 +82,6 @@ func Load(path string) Config {
 		}
 	}
 
-	_ = chosen
 	c.Warnings = warnings
 	return c
 }

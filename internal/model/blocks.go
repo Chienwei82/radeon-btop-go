@@ -55,9 +55,6 @@ var ClockLabels = map[string]string{
 // ClockKeys are the keys carrying a percentage and an absolute frequency.
 var ClockKeys = []string{"mclk", "sclk"}
 
-// MemoryKeys are keys carrying a percentage and an absolute megabyte amount.
-var MemoryKeys = []string{"vram", "gtt"}
-
 // BlockLabel returns the display label for a radeontop key.
 func BlockLabel(key string) string {
 	if l, ok := BlockLabels[key]; ok {
@@ -172,7 +169,6 @@ type GpuBlocks struct {
 	AuxBlocks   []BlockReading
 	Clocks      []ClockReading
 	TimestampNs Nanoseconds
-	AgeNs       int64
 }
 
 // IsEmpty reports whether this sample carries no blocks at all.

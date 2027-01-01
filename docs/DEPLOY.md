@@ -330,7 +330,7 @@ podman rmi gputop:1.4.0
 ```
 
 gputop writes only its own configuration/state file
-(`~/.config/gputop/config.yaml`, or `$GPUTOP_STATE`) and a recording when
+(`~/.config/gputop/gputop.yaml`, or `$GPUTOP_STATE`) and a recording when
 `--log` is used. Remove those if you want a clean uninstall.
 
 ---

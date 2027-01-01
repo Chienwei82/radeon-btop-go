@@ -33,11 +33,11 @@ func readFile(t *testing.T, path string) string {
 
 func sampleState() StateConfig {
 	theme, interval, sort := "dracula", 2000, "vram"
-	reverse := true
+	reverse, showIdle, tree, full, overview := true, true, true, true, false
 	return StateConfig{
 		Theme: &theme, IntervalMs: &interval, Sort: &sort, SortReverse: &reverse,
-		Filter: "firefox", ShowIdle: true, ProcessTree: true,
-		FullCommand: true, Overview: false, GpuIndex: 1,
+		Filter: "firefox", ShowIdle: &showIdle, ProcessTree: &tree,
+		FullCommand: &full, Overview: &overview, GpuIndex: 1,
 	}
 }
 
@@ -130,8 +130,11 @@ func TestSaveStateRoundTripsThroughTheLoader(t *testing.T) {
 	if loaded.SortReverse == nil || !*loaded.SortReverse {
 		t.Errorf("sort_reverse = %v, want true", loaded.SortReverse)
 	}
-	if loaded.Filter != "firefox" || !loaded.ShowIdle || !loaded.ProcessTree ||
-		!loaded.FullCommand || loaded.Overview || loaded.GpuIndex != 1 {
+	if loaded.Filter != "firefox" || loaded.GpuIndex != 1 ||
+		loaded.ShowIdle == nil || !*loaded.ShowIdle ||
+		loaded.ProcessTree == nil || !*loaded.ProcessTree ||
+		loaded.FullCommand == nil || !*loaded.FullCommand ||
+		loaded.Overview == nil || *loaded.Overview {
 		t.Errorf("state did not round-trip: %+v", *loaded)
 	}
 }

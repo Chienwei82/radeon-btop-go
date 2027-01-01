@@ -6,6 +6,8 @@
 // only frame those strings; no I/O happens on the TUI goroutine.
 package ui
 
+import "strings"
+
 // Theme is a named palette. The graph gradient is computed, not stored:
 // interpolated between low/mid/high so the colour tracks the value the
 // way a thermometer does instead of jumping between flat colours.
@@ -88,7 +90,7 @@ const DefaultThemeName = "default"
 // line the user can typo, and refusing to start over a colour name would
 // be absurd.
 func GetTheme(name string) Theme {
-	if th, ok := Themes[lower(trimSpace(name))]; ok {
+	if th, ok := Themes[strings.ToLower(strings.TrimSpace(name))]; ok {
 		return th
 	}
 	return DefaultTheme

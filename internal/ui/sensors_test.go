@@ -45,12 +45,12 @@ func TestSensorsFullDevice(t *testing.T) {
 func TestFooterFlagsPartialView(t *testing.T) {
 	th := GetTheme("default")
 	vis, tot := 15, 580
-	got := Plain(FooterPanel(th, FooterInfo{Sequence: 1, TickMs: 1.0, CPU: "1%", Visible: &vis, Total: &tot}))
+	got := Plain(FooterPanel(th, FooterInfo{Sequence: 1, TickMs: 1.0, Visible: &vis, Total: &tot}))
 	if !contains(got, "partial 15/580 procs") {
 		t.Fatalf("footer = %q, want partial note", got)
 	}
 	vis, tot = 580, 580
-	got = Plain(FooterPanel(th, FooterInfo{Sequence: 1, TickMs: 1.0, CPU: "1%", Visible: &vis, Total: &tot}))
+	got = Plain(FooterPanel(th, FooterInfo{Sequence: 1, TickMs: 1.0, Visible: &vis, Total: &tot}))
 	if contains(got, "partial") {
 		t.Fatalf("footer = %q, complete view must not say partial", got)
 	}
@@ -62,12 +62,12 @@ func TestFooterPanelSeparatesValuesFromSeparators(t *testing.T) {
 	th := GetTheme("default")
 	vis, tot := 15, 580
 	row := FooterPanel(th, FooterInfo{
-		Sequence: 7, MetricsSource: "gpu_metrics", TickMs: 4, CPU: "2.6%",
+		Sequence: 7, MetricsSource: "gpu_metrics", TickMs: 4,
 		Visible: &vis, Total: &tot,
 		Warnings:     []string{"warn a", "warn b"},
 		BlocksStatus: model.BlocksMissing, BlocksHint: "radeontop missing",
 	})
-	want := "#7  ·  metrics gpu_metrics  ·  tick 4 ms  ·  cpu 2.6%  ·  " +
+	want := "#7  ·  metrics gpu_metrics  ·  tick 4 ms  ·  " +
 		"partial 15/580 procs  ·  warn a (+1 more)  ·  blocks: radeontop missing"
 	if got := Plain(row); got != want {
 		t.Fatalf("footer text = %q, want %q", got, want)
@@ -85,8 +85,8 @@ func TestFooterPanelSeparatesValuesFromSeparators(t *testing.T) {
 			sequence = true
 		}
 	}
-	if separators != 6 {
-		t.Fatalf("separators = %d, want 6 (six facts after the sequence)", separators)
+	if separators != 5 {
+		t.Fatalf("separators = %d, want 5 (five facts after the sequence)", separators)
 	}
 	if !sequence {
 		t.Fatalf("sequence number is not its own accent run: %#v", row.Cells)

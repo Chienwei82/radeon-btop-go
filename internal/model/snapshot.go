@@ -3,7 +3,6 @@ package model
 // SourceReport says which source each metric family resolved from.
 type SourceReport struct {
 	MetricsABI string
-	PerMetric  map[string]string
 }
 
 // UsingBinaryMetrics reports whether gpu_metrics produced this sample.

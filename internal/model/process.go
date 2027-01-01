@@ -14,7 +14,7 @@ type EngineUsage struct {
 
 // Percent returns utilisation over the sampling window, or nil w/o baseline.
 func (u EngineUsage) Percent() *Percent {
-	if u.WindowNs <= 0 || u.TotalNs <= 0 {
+	if u.WindowNs <= 0 {
 		return nil
 	}
 	v := clampPercent(float64(u.DeltaNs) / float64(u.WindowNs) * 100.0)

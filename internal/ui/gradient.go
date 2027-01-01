@@ -151,29 +151,3 @@ func abs(v int) int {
 	}
 	return v
 }
-
-func trimSpace(s string) string {
-	start := 0
-	for start < len(s) && isSpace(s[start]) {
-		start++
-	}
-	end := len(s)
-	for end > start && isSpace(s[end-1]) {
-		end--
-	}
-	return s[start:end]
-}
-
-func isSpace(c byte) bool {
-	return c == ' ' || c == '\t' || c == '\n' || c == '\r'
-}
-
-func lower(s string) string {
-	b := []byte(s)
-	for i, c := range b {
-		if c >= 'A' && c <= 'Z' {
-			b[i] = c + ('a' - 'A')
-		}
-	}
-	return string(b)
-}

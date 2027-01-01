@@ -125,10 +125,7 @@ func runWith(args []string, stdout io.Writer) (int, error) {
 	if interval > 0 {
 		in.Sampler.IntervalS = interval
 	}
-	if k := strings.TrimSpace(*kind); k != "" && k != "auto" {
-		deviceKind := model.DeviceKind(k)
-		in.Sampler.KindOverride = &deviceKind
-	}
+	in.Sampler.KindOverride = kindOverride(*kind, cfg.Gpu.Kind)
 
 	switch {
 	case *checkMode:
@@ -145,6 +142,18 @@ func runWith(args []string, stdout io.Writer) (int, error) {
 		return cli.Dump(stdout, in)
 	}
 	return 0, runInterface(in, *logPath)
+}
+
+func kindOverride(flagKind, configKind string) *model.DeviceKind {
+	selected := strings.TrimSpace(flagKind)
+	if selected == "" {
+		selected = configKind
+	}
+	if selected == "" || selected == "auto" {
+		return nil
+	}
+	kind := model.DeviceKind(selected)
+	return &kind
 }
 
 // runInterface opens the recording, if one was asked for, and hands the

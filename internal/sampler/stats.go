@@ -79,9 +79,9 @@ func (s *Sampler) recordWarning(message string, current *[]string) {
 	}
 }
 
-// dominantABI returns the ABI used by the first device that has one, for the
+// firstABI returns the ABI used by the first device that has one, for the
 // footer.
-func dominantABI(samples []model.AmdgpuMetrics) string {
+func firstABI(samples []model.AmdgpuMetrics) string {
 	for i := range samples {
 		if samples[i].MetricsABI != nil {
 			return *samples[i].MetricsABI
