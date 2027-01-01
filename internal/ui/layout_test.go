@@ -2,6 +2,7 @@ package ui
 
 import (
 	"os"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -88,6 +89,70 @@ func TestMemoryGraphsHideBelowTheirFloor(t *testing.T) {
 	}
 	if !titledLine(tall, "VRAM") {
 		t.Fatalf("40 rows misses the VRAM graph:\n%s", strings.Join(tall, "\n"))
+	}
+}
+
+func TestMaxRowsCapsTheProcessTable(t *testing.T) {
+	// process.max_rows is a documented config key: it must bound the data
+	// rows the table draws, not just the page the selection jumps.
+	in := screenInput()
+	in.Width, in.Height = 120, 40
+	in.View.MaxRows = 3
+	procs := make([]model.GpuProcess, 0, 20)
+	for i := 0; i < 20; i++ {
+		procs = append(procs, testProcessNamed(3000+i, "client"))
+	}
+	in.Snapshot.Processes = procs
+	in.Snapshot.VisibleProcessCount, in.Snapshot.TotalProcessCount = 20, 20
+	lines := plainRows(RenderScreen(in))
+	shown := 0
+	for _, line := range lines {
+		if strings.Contains(line, "sort ") {
+			continue
+		}
+		for _, field := range strings.Fields(line) {
+			if n, err := strconv.Atoi(field); err == nil && n >= 3000 && n < 3020 {
+				shown++
+			}
+		}
+	}
+	if shown != 3 {
+		t.Fatalf("max_rows=3 drew %d data rows, want exactly 3", shown)
+	}
+}
+
+func TestGraphHeightFloorsTheUtilisationGraph(t *testing.T) {
+	// ui.graph_height is a documented config key: it must reserve graph
+	// rows, not just be parsed and dropped.
+	in := screenInput()
+	in.Width, in.Height = 120, 60
+	in.View.GraphHeight = 24
+	tall := plainRows(RenderScreen(in))
+	in.View.GraphHeight = 0
+	short := plainRows(RenderScreen(in))
+	graphRows := func(lines []string) int {
+		start := -1
+		for i, line := range lines {
+			if strings.Contains(line, "╭─ GPU busy") {
+				start = i
+				break
+			}
+		}
+		if start < 0 {
+			return -1
+		}
+		for i, line := range lines[start+1:] {
+			if strings.Contains(line, "GPU") {
+				return i
+			}
+		}
+		return -1
+	}
+	if g := graphRows(tall); g <= 0 {
+		t.Fatalf("no GPU busy panel found:\n%s", strings.Join(tall, "\n"))
+	}
+	if g, s := graphRows(tall), graphRows(short); g < 24 || g <= s {
+		t.Fatalf("graph_height=24 gave %d utilisation rows, want at least 24 and more than the default %d", g, s)
 	}
 }
 

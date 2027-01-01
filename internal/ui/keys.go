@@ -115,6 +115,8 @@ type ViewState struct {
 	DeviceIndex    int
 	Overview       bool
 	ShowProcesses  bool
+	MaxRows        int
+	GraphHeight    int
 	Tree           bool
 	FullCommand    bool
 	Selected       *procID

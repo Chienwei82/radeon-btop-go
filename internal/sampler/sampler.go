@@ -211,21 +211,6 @@ func (s *Sampler) poke() {
 
 // -- consuming ----------------------------------------------------------
 
-// Latest returns the newest published snapshot without blocking, draining any
-// that queued behind it so a slow consumer is never handed a stale sample.
-func (s *Sampler) Latest() *model.GpuSnapshot {
-	var newest *model.GpuSnapshot
-	for {
-		select {
-		case snap := <-s.out:
-			n := snap
-			newest = &n
-		default:
-			return newest
-		}
-	}
-}
-
 // Wait blocks until a snapshot arrives or the timeout elapses, returning nil
 // on timeout.
 func (s *Sampler) Wait(timeout time.Duration) *model.GpuSnapshot {

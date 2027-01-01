@@ -75,13 +75,10 @@ func TestParseDumpLineReadsEveryField(t *testing.T) {
 	if got := dump.Clocks["mclk"]; got != [2]float64{50.0, 1000.0} {
 		t.Errorf("mclk = %v", got)
 	}
-	if got := dump.Memory["vram"]; got != [2]float64{13.13, 4096.0} {
-		t.Errorf("vram = %v", got)
-	}
 }
 
 func TestParseDumpLineOrdersBlocksByPipelineStage(t *testing.T) {
-	blocks := ParseDumpLine(fullLine).ToBlocks(nil)
+	blocks := ParseDumpLine(fullLine).ToBlocks()
 	got := make([]string, 0, len(blocks.Blocks))
 	for _, b := range blocks.Blocks {
 		got = append(got, b.Key)
@@ -105,8 +102,8 @@ func TestParseDumpLineLegacyLineOmitsAbsentBlocks(t *testing.T) {
 			t.Errorf("missing block %q", key)
 		}
 	}
-	if len(dump.Clocks) != 0 || len(dump.Memory) != 0 {
-		t.Errorf("legacy line carried clocks %v / memory %v", dump.Clocks, dump.Memory)
+	if len(dump.Clocks) != 0 {
+		t.Errorf("legacy line carried clocks %v", dump.Clocks)
 	}
 }
 
@@ -159,7 +156,7 @@ func TestParseDumpLineIgnoresUnknownKeys(t *testing.T) {
 }
 
 func TestToBlocksClocksCarryPercentAndFrequency(t *testing.T) {
-	blocks := ParseDumpLine(fullLine).ToBlocks(nil)
+	blocks := ParseDumpLine(fullLine).ToBlocks()
 	got := map[string]model.ClockReading{}
 	for _, c := range blocks.Clocks {
 		got[c.Key] = c
@@ -180,7 +177,7 @@ func TestToBlocksEmptySampleHasNoBusiest(t *testing.T) {
 	if empty.Busiest() != nil || !empty.IsEmpty() {
 		t.Error("an empty sample reported a busiest block")
 	}
-	busiest := ParseDumpLine(fullLine).ToBlocks(nil).Busiest()
+	busiest := ParseDumpLine(fullLine).ToBlocks().Busiest()
 	if busiest == nil || busiest.Key != "gpu" || busiest.Percent != 45.31 {
 		t.Errorf("busiest = %+v", busiest)
 	}

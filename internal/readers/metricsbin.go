@@ -1,9 +1,5 @@
 package readers
 
-import (
-	"encoding/binary"
-)
-
 // HeaderSize is the 4-byte <HBB header prefixing every metric table.
 const HeaderSize = 4
 
@@ -228,7 +224,6 @@ func buildRegistry() map[[2]int]*metricsABI {
 	v20 := buildV20()
 	v21 := buildV21()
 	v22 := append(append([]fieldSpec{}, v21...), f("indep_throttle_status", 'Q'))
-	_ = binary.LittleEndian
 	return map[[2]int]*metricsABI{
 		{1, 0}: buildABI(1, 0, v10, 80),
 		{1, 1}: buildABI(1, 1, v11, 96),

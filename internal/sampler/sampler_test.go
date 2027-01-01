@@ -463,29 +463,6 @@ func TestSourceReportTracksTheBinaryABI(t *testing.T) {
 	}
 }
 
-func TestLatestReturnsTheNewestQueuedSnapshot(t *testing.T) {
-	drmRoot, pciRoot := drmFixture(t)
-	procRoot := procFixture(t)
-	s := newSampler(drmRoot, pciRoot, procRoot)
-	s.Discover()
-	for i := 0; i < 3; i++ {
-		if _, err := s.SampleOnce(); err != nil {
-			t.Fatal(err)
-		}
-	}
-
-	newest := s.Latest()
-	if newest == nil {
-		t.Fatal("latest = nil, want a snapshot")
-	}
-	if newest.Sequence != 3 {
-		t.Fatalf("latest sequence = %d, want 3 (drained)", newest.Sequence)
-	}
-	if s.Latest() != nil {
-		t.Fatal("latest must be nil after draining")
-	}
-}
-
 func TestSampleOnceRefusesWhileRunning(t *testing.T) {
 	drmRoot, pciRoot := drmFixture(t)
 	procRoot := procFixture(t)
@@ -498,17 +475,9 @@ func TestSampleOnceRefusesWhileRunning(t *testing.T) {
 	}
 }
 
-// awaitSnapshot polls for one snapshot, keeping it: Latest empties the channel
-// when it returns.
+// awaitSnapshot waits for one published snapshot.
 func awaitSnapshot(s *Sampler, timeout time.Duration) *model.GpuSnapshot {
-	deadline := time.Now().Add(timeout)
-	for time.Now().Before(deadline) {
-		if snap := s.Latest(); snap != nil {
-			return snap
-		}
-		time.Sleep(5 * time.Millisecond)
-	}
-	return nil
+	return s.Wait(timeout)
 }
 
 func TestThreadPublishesSnapshots(t *testing.T) {
@@ -546,8 +515,8 @@ func TestSetIntervalChangesTheRateTheThreadSamplesAt(t *testing.T) {
 	if s.Wait(5*time.Second) == nil {
 		t.Fatal("the first tick did not happen")
 	}
-	if got := s.SetInterval(0.05); got != 0.05 {
-		t.Fatalf("set_interval returned %v, want 0.05", got)
+	if got := s.SetInterval(0.05); got != MinIntervalS {
+		t.Fatalf("set_interval returned %v, want the floor %v", got, MinIntervalS)
 	}
 
 	deadline := time.Now().Add(5 * time.Second)

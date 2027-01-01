@@ -160,7 +160,6 @@ type FooterInfo struct {
 	Sequence      int
 	MetricsSource string
 	TickMs        float64
-	CPU           string
 	Visible       *int
 	Total         *int
 	Warnings      []string
@@ -172,8 +171,7 @@ type FooterInfo struct {
 //
 // Each fact is its own run with the separator in the track colour, so a
 // warning or an alert can be painted without repainting the whole line. The
-// plain text is unchanged from the single-run version: the line is still
-// "#7  ·  metrics sysfs  ·  tick 1000 ms  ·  cpu N/A".
+// plain text is a compact list of facts about the current sample.
 //
 // The blocks hint is filtered here rather than by the caller so that the
 // policy -- explain a problem, but stay silent about a deliberate choice
@@ -192,7 +190,6 @@ func FooterPanel(th Theme, info FooterInfo) Row {
 	}
 	add("metrics "+source, th.Text)
 	add(fmt.Sprintf("tick %.0f ms", info.TickMs), th.Text)
-	add("cpu "+info.CPU, th.Text)
 	if info.Visible != nil && info.Total != nil && *info.Total > *info.Visible {
 		add(fmt.Sprintf("partial %d/%d procs", *info.Visible, *info.Total), th.Warn)
 	}

@@ -103,9 +103,13 @@ func NewApp(opts AppOptions) *App {
 	view.IntervalS = opts.Config.IntervalS()
 	view.Sort = ParseSort(opts.Config.Process.Sort, nil)
 	view.ShowProcesses = opts.Config.Process.Show
+	view.MaxRows = opts.Config.Process.MaxRows
+	view.GraphHeight = opts.Config.UI.GraphHeight
 	view.Tree = opts.Config.Process.ProcessTree
 	view.FullCommand = opts.Config.Process.FullCommand
 	view.Filter.ShowIdle = opts.Config.Process.ShowIdle
+	view.Filter.MinUsagePercent = opts.Config.Process.MinUsagePercent
+	view.Filter.HideKernelThreads = opts.Config.Process.HideKernelThreads
 	view.Selected = nil
 
 	state := opts.Config.State
@@ -119,13 +123,31 @@ func NewApp(opts AppOptions) *App {
 		view.IntervalS = float64(*state.IntervalMs) / 1000.0
 	}
 	view.Filter.Text = state.Filter
-	view.Filter.ShowIdle = state.ShowIdle
-	view.Tree = state.ProcessTree
-	view.FullCommand = state.FullCommand
-	view.Overview = state.Overview
+	// The pointer fields are applied only when the state recorded them: a
+	// first run (or --config, which never layers state) has an all-nil
+	// StateConfig, and a nil must not silently override the config file.
+	if state.ShowIdle != nil {
+		view.Filter.ShowIdle = *state.ShowIdle
+	}
+	if state.ProcessTree != nil {
+		view.Tree = *state.ProcessTree
+	}
+	if state.FullCommand != nil {
+		view.FullCommand = *state.FullCommand
+	}
+	if state.Overview != nil {
+		view.Overview = *state.Overview
+	}
 	view.DeviceIndex = state.GpuIndex
 
-	return &App{opts: opts, view: view, start: time.Now()}
+	app := &App{opts: opts, view: view, start: time.Now()}
+	if len(opts.Config.Warnings) > 0 {
+		app.status = opts.Config.Warnings[0]
+		if len(opts.Config.Warnings) > 1 {
+			app.status += " (+" + strconv.Itoa(len(opts.Config.Warnings)-1) + " more)"
+		}
+	}
+	return app
 }
 
 // Init starts the two clocks the loop runs on: the snapshot wait and the
@@ -173,13 +195,14 @@ func (a *App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch m := msg.(type) {
 	case tea.WindowSizeMsg:
 		a.width, a.height = m.Width, m.Height
-		a.tablePageSize = estimatePageSize(a.width, a.height, a.deviceCount())
+		a.tablePageSize = estimatePageSize(a.height, a.deviceCount(), a.view.MaxRows)
 		return a, nil
 	case snapshotMsg:
 		if !m.ok {
 			return a, a.waitCmd()
 		}
 		a.applySnapshot(m.snap)
+		a.tablePageSize = estimatePageSize(a.height, a.deviceCount(), a.view.MaxRows)
 		return a, a.waitCmd()
 	case flashMsg:
 		a.flashOn = !a.flashOn
@@ -281,8 +304,12 @@ func (a *App) dropDeadSelection() {
 }
 
 // handleKey routes one key press to whichever modal owns the keyboard, or to
-// the view state when none does.
+// the view state when none does. ctrl+c is checked first so it always quits,
+// even when a modal would otherwise swallow the key.
 func (a *App) handleKey(msg tea.KeyPressMsg) tea.Cmd {
+	if msg.String() == "ctrl+c" {
+		return a.quit()
+	}
 	switch a.overlay {
 	case overlayFilter:
 		a.handleFilterKey(msg)
@@ -407,16 +434,20 @@ func (a *App) state() config.StateConfig {
 	interval := model.RoundHalfEven(a.view.IntervalS * 1000)
 	sort := string(a.view.Sort.Column)
 	reverse := a.view.Sort.Reverse
+	showIdle := a.view.Filter.ShowIdle
+	tree := a.view.Tree
+	full := a.view.FullCommand
+	overview := a.view.Overview
 	return config.StateConfig{
 		Theme:       &theme,
 		IntervalMs:  &interval,
 		Sort:        &sort,
 		SortReverse: &reverse,
 		Filter:      a.view.Filter.Text,
-		ShowIdle:    a.view.Filter.ShowIdle,
-		ProcessTree: a.view.Tree,
-		FullCommand: a.view.FullCommand,
-		Overview:    a.view.Overview,
+		ShowIdle:    &showIdle,
+		ProcessTree: &tree,
+		FullCommand: &full,
+		Overview:    &overview,
 		GpuIndex:    a.view.DeviceIndex,
 	}
 }
@@ -523,7 +554,7 @@ func (a *App) moveSelection(step int) {
 	if a.snap == nil {
 		return
 	}
-	rows := BuildRows(a.snap.Processes, a.view.Sort, a.view.Filter, a.view.Tree)
+	rows := a.processRows()
 	if len(rows) == 0 {
 		a.view.Selected = nil
 		return
@@ -553,7 +584,7 @@ func (a *App) moveSelectionTo(index int) {
 	if a.snap == nil {
 		return
 	}
-	rows := BuildRows(a.snap.Processes, a.view.Sort, a.view.Filter, a.view.Tree)
+	rows := a.processRows()
 	if len(rows) == 0 {
 		a.view.Selected = nil
 		return
@@ -571,23 +602,33 @@ func (a *App) deviceCount() int {
 	return len(a.snap.Devices)
 }
 
-// estimatePageSize mirrors the layout's table budget (layout.go: the table
-// gets a third of what the header, tabs and footer leave). It is only used to
-// turn PageUp/PageDown into a visible-page jump; the renderer stays the source
-// of truth for what is actually drawn.
-func estimatePageSize(width, height, devices int) int {
-	const headerLines = 3
-	rest := height - headerLines - footerLines
-	if devices > 1 {
-		rest-- // the tab bar row
-	}
-	if rest < 4 {
-		rest = 4
-	}
-	if height < ShortHeight || rest < 8 {
+// estimatePageSize mirrors the layout's table budget and counts process rows
+// after the panel frame, title and column heading. It turns PageUp/PageDown
+// into a visible-page jump; the renderer stays the source of truth.
+func estimatePageSize(height, devices, maxRows int) int {
+	if devices <= 0 {
 		return 0
 	}
-	return rest / 3
+	headerRows := headerLines
+	if devices > 1 {
+		headerRows++ // the tab bar row
+	}
+	rows := processDataRows(processTableLines(height, headerRows, true))
+	if maxRows > 0 {
+		rows = min(rows, maxRows)
+	}
+	return rows
+}
+
+func (a *App) processRows() []ProcessRow {
+	if a.snap == nil {
+		return nil
+	}
+	rows := BuildRows(a.snap.Processes, a.view.Sort, a.view.Filter, a.view.Tree)
+	if a.view.MaxRows > 0 && len(rows) > a.view.MaxRows {
+		rows = rows[:a.view.MaxRows]
+	}
+	return rows
 }
 
 // focusRelative cycles the focused GPU, wrapping at both ends.

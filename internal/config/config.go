@@ -22,12 +22,12 @@ import (
 	"github.com/gputop/gputop-go/internal/model"
 )
 
-// Interval floors and ceilings in milliseconds. The floor exists because a
-// faster tick spends more time in procfs than in the data it collects; the
-// ceiling bounds a key press from parking the loop for hours.
+// Interval floors and ceilings in milliseconds, shared with the sampler
+// through the model package so a hand-written interval_ms, a saved state
+// block and the TUI's +/- keys all clamp to the same range.
 const (
-	MinIntervalMs = 100
-	MaxIntervalMs = 10_000
+	MinIntervalMs = model.MinIntervalMs
+	MaxIntervalMs = model.MaxIntervalMs
 )
 
 // MaxTempC is the ceiling for an alert temperature threshold: past this point
@@ -49,7 +49,7 @@ const (
 // DefaultStatePath is where the session state lives by default. It is the
 // same file as the config: gputop writes its state: block into the user's
 // config and leaves every other section alone.
-var DefaultStatePath = filepath.Join("~", ".config", "gputop", "config.yaml")
+var DefaultStatePath = filepath.Join("~", ".config", "gputop", "gputop.yaml")
 
 // GpuConfig is device selection and classification.
 type GpuConfig struct {
@@ -85,10 +85,10 @@ type StateConfig struct {
 	Sort        *string
 	SortReverse *bool
 	Filter      string
-	ShowIdle    bool
-	ProcessTree bool
-	FullCommand bool
-	Overview    bool
+	ShowIdle    *bool
+	ProcessTree *bool
+	FullCommand *bool
+	Overview    *bool
 	GpuIndex    int
 }
 

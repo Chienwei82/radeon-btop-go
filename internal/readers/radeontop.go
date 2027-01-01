@@ -170,24 +170,16 @@ type RadeontopDump struct {
 	Blocks map[string]float64
 	// Clocks maps a clock key to (percent, megahertz).
 	Clocks map[string][2]float64
-	// Memory maps a memory key to (percent, megabytes).
-	Memory map[string][2]float64
 }
 
 // RestartResetS is how long a child must stay alive before it is considered to
 // have proven itself and the restart budget is restored. Sized well above
 // radeontop's own start-up so a child that can never work is not mistaken for
 // one that merely took a while.
+const RestartResetS = 60.0
 
 // ToBlocks converts to the model type the rest of the program passes around.
-//
-// nowNs is the sampler's current *wall-clock* time, used to record staleness.
-// Left nil the sample claims no age, which is correct for a line the reader
-// goroutine has only just parsed. The clock matters: dump.c stamps each line
-// with gettimeofday() -- a wall-clock epoch -- while the rest of gputop
-// measures intervals monotonically, a different origin. Passing a monotonic
-// value here produced an age of about 56 years for every sample.
-func (d RadeontopDump) ToBlocks(nowNs *model.Nanoseconds) model.GpuBlocks {
+func (d RadeontopDump) ToBlocks() model.GpuBlocks {
 	blocks := make([]model.BlockReading, 0, len(model.BlockOrder))
 	for _, key := range model.BlockOrder {
 		if percent, ok := d.Blocks[key]; ok {
@@ -217,19 +209,11 @@ func (d RadeontopDump) ToBlocks(nowNs *model.Nanoseconds) model.GpuBlocks {
 		})
 	}
 	timestamp := model.Nanoseconds(d.Seconds)*1_000_000_000 + model.Nanoseconds(d.Microseconds)*1_000
-	age := int64(0)
-	if nowNs != nil {
-		age = *nowNs - timestamp
-		if age < 0 {
-			age = 0
-		}
-	}
 	return model.GpuBlocks{
 		Blocks:      blocks,
 		AuxBlocks:   aux,
 		Clocks:      clocks,
 		TimestampNs: timestamp,
-		AgeNs:       age,
 	}
 }
 
@@ -260,7 +244,6 @@ func ParseDumpLine(line string) *RadeontopDump {
 		Bus:          strings.ToLower(header[3]),
 		Blocks:       map[string]float64{},
 		Clocks:       map[string][2]float64{},
-		Memory:       map[string][2]float64{},
 	}
 	for _, chunk := range strings.Split(header[4], ",") {
 		field := radeontopField.FindStringSubmatch(strings.TrimSpace(chunk))
@@ -283,13 +266,6 @@ func ParseDumpLine(line string) *RadeontopDump {
 		switch {
 		case hasKey(model.BlockLabels, key):
 			dump.Blocks[key] = values[0]
-		case containsString(model.MemoryKeys, key):
-			// "vram 13.13% 4096.00mb" -- percentage then megabytes.
-			megabytes := 0.0
-			if len(values) > 1 {
-				megabytes = values[1]
-			}
-			dump.Memory[key] = [2]float64{values[0], megabytes}
 		case containsString(model.ClockKeys, key):
 			// "sclk 25.00% 2.100ghz" -- percentage then gigahertz.
 			gigahertz := 0.0
@@ -658,7 +634,7 @@ func (s *RadeontopSource) readStdout(child *radeontopChild) {
 		if sample != nil {
 			// From here on stdout is data; anything before this was a complaint.
 			s.markDumpSeen()
-			s.setBlocks(sample.ToBlocks(nil))
+			s.setBlocks(sample.ToBlocks())
 			continue
 		}
 		if !s.dumpSeen() {
@@ -985,5 +961,3 @@ func WaitForFirstSample(pool *RadeontopPool, timeout time.Duration) bool {
 	}
 	return false
 }
-
-const RestartResetS = 60.0

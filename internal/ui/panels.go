@@ -73,7 +73,7 @@ func StatRowWidth(label, value string, fraction *float64, th Theme, available in
 	if gradient != nil {
 		ramp = *gradient
 	} else {
-		ramp = NewGradient(th, true)
+		ramp = NewGradient(th, false)
 	}
 	var cells []Cell
 	cells = append(cells, Cell{Text: padWidthRight(label, labelWidth), Color: th.Muted})

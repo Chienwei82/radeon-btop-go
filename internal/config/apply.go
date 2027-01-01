@@ -1,7 +1,5 @@
 package config
 
-import "strings"
-
 // applyDocument overlays the decoded document onto a default Config.
 //
 // Each section is built by reading only the keys it knows about, so an unknown
@@ -161,16 +159,16 @@ func applyStateSection(s *StateConfig, section map[string]any, warnings *[]strin
 		s.Filter = asStr(v, s.Filter, "state.process_filter", warnings)
 	}
 	if v, ok := section["show_idle_processes"]; ok {
-		s.ShowIdle = asBool(v, s.ShowIdle, "state.show_idle_processes", warnings)
+		s.ShowIdle = optionalBool(v, "state.show_idle_processes", warnings)
 	}
 	if v, ok := section["show_process_tree"]; ok {
-		s.ProcessTree = asBool(v, s.ProcessTree, "state.show_process_tree", warnings)
+		s.ProcessTree = optionalBool(v, "state.show_process_tree", warnings)
 	}
 	if v, ok := section["full_command"]; ok {
-		s.FullCommand = asBool(v, s.FullCommand, "state.full_command", warnings)
+		s.FullCommand = optionalBool(v, "state.full_command", warnings)
 	}
 	if v, ok := section["overview"]; ok {
-		s.Overview = asBool(v, s.Overview, "state.overview", warnings)
+		s.Overview = optionalBool(v, "state.overview", warnings)
 	}
 	if v, ok := section["gpu_index"]; ok {
 		s.GpuIndex = asInt(v, s.GpuIndex, "state.gpu_index", warnings)
@@ -207,7 +205,3 @@ func optionalBool(value any, where string, warnings *[]string) *bool {
 	b := asBool(value, false, where, warnings)
 	return &b
 }
-
-// trimSpace trims surrounding whitespace, the Go counterpart of str.strip used
-// on list entries.
-func trimSpace(s string) string { return strings.TrimSpace(s) }

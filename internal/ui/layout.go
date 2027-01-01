@@ -93,19 +93,16 @@ func RenderScreen(in LayoutInput) []Row {
 		out = append(out, fitRow(GPUTabs(in.Snapshot.Devices, th, in.View.DeviceIndex, width), width))
 	}
 
+	tableLines := processTableLines(height, len(out), in.View.ShowProcesses && device != nil)
 	rest := height - len(out) - footerLines
 	if rest < 4 {
 		rest = 4
 	}
-	tableLines := 0
-	short := height < ShortHeight
-	if in.View.ShowProcesses && !short && rest >= 8 {
-		tableLines = rest / 3
-		rest -= tableLines
-	}
+	rest -= tableLines
 
 	if in.View.Overview {
-		for _, r := range OverviewPanel(in.Snapshot.Devices, th, width, in.View.DeviceIndex, nil) {
+		grad := NewGradient(th, false)
+		for _, r := range OverviewPanel(in.Snapshot.Devices, th, width, in.View.DeviceIndex, &grad) {
 			out = append(out, fitRow(r, width))
 			rest--
 			if rest <= 0 {
@@ -146,6 +143,21 @@ func RenderScreen(in LayoutInput) []Row {
 	return out
 }
 
+func processTableLines(height, occupiedRows int, showProcesses bool) int {
+	rest := height - occupiedRows - footerLines
+	if rest < 4 {
+		rest = 4
+	}
+	if !showProcesses || height < ShortHeight || rest < 8 {
+		return 0
+	}
+	return rest / 3
+}
+
+func processDataRows(lines int) int {
+	return max(0, lines-boxOverheadY-2)
+}
+
 // optionalRow is the row of panels that only appears when there is something
 // to show and the terminal is tall enough to afford it: the per-block
 // utilisation beside the power profile.
@@ -166,15 +178,16 @@ func optionalRow(device *model.AmdgpuMetrics, in LayoutInput, th Theme, rest, wi
 		return nil
 	}
 	bodyLines := optionalRowLines - boxOverheadY
+	grad := NewGradient(th, false)
 
 	// A single panel still fills the row: a framed box beside an empty
 	// column would look like a rendering bug.
 	if device.Blocks == nil {
-		body := padBody(crop(PowerProfilePanel(*device, th, width-boxOverheadX, nil), bodyLines, width-boxOverheadX), bodyLines)
+		body := padBody(crop(PowerProfilePanel(*device, th, width-boxOverheadX, &grad), bodyLines, width-boxOverheadX), bodyLines)
 		return PanelBox("Power profile", body, width, th)
 	}
 	if !hasProfile {
-		body := padBody(crop(BlocksPanel(device.Blocks, th, width-boxOverheadX, nil), bodyLines, width-boxOverheadX), bodyLines)
+		body := padBody(crop(BlocksPanel(device.Blocks, th, width-boxOverheadX, &grad), bodyLines, width-boxOverheadX), bodyLines)
 		return PanelBox(BlocksHeading(device.Blocks), body, width, th)
 	}
 	if width < 2*(MinOptionalPanelWidth+boxOverheadX)+1 {
@@ -182,13 +195,13 @@ func optionalRow(device *model.AmdgpuMetrics, in LayoutInput, th Theme, rest, wi
 		// the length at which it says anything. Blocks wins when both exist;
 		// the active profile is already named on the sensors panel, whereas
 		// per-block utilisation appears nowhere else.
-		body := padBody(crop(BlocksPanel(device.Blocks, th, width-boxOverheadX, nil), bodyLines, width-boxOverheadX), bodyLines)
+		body := padBody(crop(BlocksPanel(device.Blocks, th, width-boxOverheadX, &grad), bodyLines, width-boxOverheadX), bodyLines)
 		return PanelBox(BlocksHeading(device.Blocks), body, width, th)
 	}
 	left := (width - 1) / 2
 	right := width - left - 1
-	leftBody := padBody(crop(BlocksPanel(device.Blocks, th, left-boxOverheadX, nil), bodyLines, left-boxOverheadX), bodyLines)
-	rightBody := padBody(crop(PowerProfilePanel(*device, th, right-boxOverheadX, nil), bodyLines, right-boxOverheadX), bodyLines)
+	leftBody := padBody(crop(BlocksPanel(device.Blocks, th, left-boxOverheadX, &grad), bodyLines, left-boxOverheadX), bodyLines)
+	rightBody := padBody(crop(PowerProfilePanel(*device, th, right-boxOverheadX, &grad), bodyLines, right-boxOverheadX), bodyLines)
 	leftBox := PanelBox(BlocksHeading(device.Blocks), leftBody, left, th)
 	rightBox := PanelBox("Power profile", rightBody, right, th)
 	return joinColumns(leftBox, rightBox, left, right, 1)
@@ -282,13 +295,22 @@ func graphBlock(device *model.AmdgpuMetrics, in LayoutInput, th Theme, lines, wi
 	if len(utilisation) > 0 {
 		readout = min(lines, len(utilisation))
 	}
-	memory := in.Height >= MinHeightForMemoryGraphs && width >= 40 && lines-readout >= 4
+	available := lines - readout
+	memory := in.Height >= MinHeightForMemoryGraphs && width >= 40 && available >= 4
 	overhead := readout
 	if memory {
 		overhead += boxOverheadY
 	}
 	graphCells := max(1, lines-overhead)
 	utilH := max(1, graphCells*2/3)
+	if in.View.GraphHeight > utilH {
+		if memory && in.View.GraphHeight >= graphCells {
+			memory = false
+			graphCells = max(1, available)
+			utilH = max(utilH, graphCells*2/3)
+		}
+		utilH = min(graphCells, max(utilH, in.View.GraphHeight))
+	}
 	memH := max(1, graphCells-utilH)
 
 	out := graphRows(busySeries(in.History, deviceIndex(device)), utilH, width, th)
@@ -366,6 +388,9 @@ func processBlock(in LayoutInput, th Theme, lines, width int) []Row {
 	}
 	contentWidth := width - boxOverheadX
 	rows := BuildRows(in.Snapshot.Processes, in.View.Sort, in.View.Filter, in.View.Tree)
+	if in.View.MaxRows > 0 && len(rows) > in.View.MaxRows {
+		rows = rows[:in.View.MaxRows]
+	}
 	top := BusiestProcesses(in.Snapshot.Processes, in.View.Sort)
 	title := PanelTitle(in.View.Sort, in.View.Filter, len(rows), in.Snapshot.TotalProcessCount, top, in.View.Tree)
 
@@ -378,7 +403,7 @@ func processBlock(in LayoutInput, th Theme, lines, width int) []Row {
 		// Scroll the window so the selected row stays visible: the table is
 		// taller than the frame on a busy machine, and a selection that moves
 		// off-screen is a selection the user cannot see.
-		dataRows := lines - boxOverheadY - 1 // minus the title row
+		dataRows := processDataRows(lines)
 		if dataRows < 1 {
 			dataRows = 1
 		}
@@ -426,7 +451,7 @@ func statusLine(in LayoutInput, th Theme) Row {
 	visible, total := in.Snapshot.VisibleProcessCount, in.Snapshot.TotalProcessCount
 	row := FooterPanel(th, FooterInfo{
 		Sequence: in.Snapshot.Sequence, MetricsSource: in.Snapshot.Source.MetricsABI,
-		TickMs: in.IntervalS * 1000, CPU: NA,
+		TickMs:  in.IntervalS * 1000,
 		Visible: &visible, Total: &total,
 		Warnings: in.Snapshot.Warnings, BlocksStatus: in.Snapshot.BlocksStatus, BlocksHint: in.Snapshot.BlocksHint,
 	})

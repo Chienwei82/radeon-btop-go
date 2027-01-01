@@ -28,6 +28,13 @@ func hasWarning(c Config, sub string) bool {
 	return false
 }
 
+func TestDefaultStatePathMatchesTheConfigFilename(t *testing.T) {
+	want := filepath.Join("~", ".config", "gputop", "gputop.yaml")
+	if DefaultStatePath != want {
+		t.Fatalf("default state path = %q, want %q", DefaultStatePath, want)
+	}
+}
+
 func TestDefaults(t *testing.T) {
 	c := Default()
 	if c.IntervalMs != 1000 {
@@ -268,6 +275,40 @@ func TestStateWithUnknownThemeIsIgnored(t *testing.T) {
 	c := Load(path)
 	if c.State.Theme != nil {
 		t.Fatalf("state.theme = %v, want nil (unknown value ignored)", c.State.Theme)
+	}
+}
+
+func TestUnrecordedStateBoolsStayNil(t *testing.T) {
+	// A state: block that never recorded the view toggles must leave them
+	// nil: nil means "not recorded", and a recorded default must not be
+	// invented on the user's behalf -- that is what lets a hand-written
+	// process.show_idle survive a first run.
+	path := filepath.Join(t.TempDir(), "gputop.yaml")
+	write(t, path, "state:\n  theme: dracula\n")
+	c := Load(path)
+	if c.State.ShowIdle != nil || c.State.ProcessTree != nil ||
+		c.State.FullCommand != nil || c.State.Overview != nil {
+		t.Fatalf("unrecorded bools = %v %v %v %v, want all nil",
+			c.State.ShowIdle, c.State.ProcessTree, c.State.FullCommand, c.State.Overview)
+	}
+}
+
+func TestRecordedStateBoolsAreKept(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "gputop.yaml")
+	write(t, path, "state:\n  show_idle_processes: true\n  show_process_tree: true\n"+
+		"  full_command: false\n  overview: true\n")
+	c := Load(path)
+	if c.State.ShowIdle == nil || !*c.State.ShowIdle {
+		t.Fatalf("state.show_idle = %v, want true", c.State.ShowIdle)
+	}
+	if c.State.ProcessTree == nil || !*c.State.ProcessTree {
+		t.Fatalf("state.process_tree = %v, want true", c.State.ProcessTree)
+	}
+	if c.State.FullCommand == nil || *c.State.FullCommand {
+		t.Fatalf("state.full_command = %v, want false", c.State.FullCommand)
+	}
+	if c.State.Overview == nil || !*c.State.Overview {
+		t.Fatalf("state.overview = %v, want true", c.State.Overview)
 	}
 }
 

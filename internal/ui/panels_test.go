@@ -27,6 +27,19 @@ func TestStatRowMissingShowsNANotZero(t *testing.T) {
 	}
 }
 
+func TestStatRowWithoutGradientUsesTheANSIThemeRamp(t *testing.T) {
+	th := GetTheme("default")
+	value := 42.0
+	want := NewGradient(th, false).At(value)
+	row := StatRow("GPU", "42%", &value, th, 40, nil)
+	for _, cell := range row.Cells {
+		if cell.Color == want {
+			return
+		}
+	}
+	t.Fatalf("row colours do not use the ANSI ramp colour %s: %+v", want, row.Cells)
+}
+
 func TestHeaderShowsIdentityAndTiming(t *testing.T) {
 	m := testMetrics()
 	text := Plain(HeaderPanel(m, GetTheme("default"), 3725.0, 1.0))

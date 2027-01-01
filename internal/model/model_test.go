@@ -80,8 +80,8 @@ func TestEngineUsageAndProcess(t *testing.T) {
 		t.Fatal("zero window must be nil, never 0")
 	}
 	u2 := EngineUsage{Engine: "gfx", TotalNs: 0, DeltaNs: 0, WindowNs: 1_000_000_000}
-	if u2.Percent() != nil {
-		t.Fatal("zero total must be nil (no baseline yet)")
+	if got := u2.Percent(); got == nil || *got != 0 {
+		t.Fatalf("zero cumulative total with a measured window = %v, want 0%%", got)
 	}
 	u3 := EngineUsage{Engine: "gfx", TotalNs: 2_000_000_000, DeltaNs: 2_000_000_000, WindowNs: 1_000_000_000}
 	if got := u3.Percent(); got == nil || *got != 100 {

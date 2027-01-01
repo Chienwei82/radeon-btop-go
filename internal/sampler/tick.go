@@ -157,8 +157,7 @@ func (s *Sampler) tick() model.GpuSnapshot {
 		TotalProcessCount:   total,
 		Stats:               s.stats,
 		Source: model.SourceReport{
-			MetricsABI: dominantABI(samples),
-			PerMetric:  map[string]string{},
+			MetricsABI: firstABI(samples),
 		},
 		Warnings:     warnings,
 		BlocksStatus: blocksStatus,

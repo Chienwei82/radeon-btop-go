@@ -3,6 +3,7 @@ package config
 import (
 	"fmt"
 	"strconv"
+	"strings"
 )
 
 // asFloat coerces a decoded YAML value to a float, warning and falling back
@@ -112,7 +113,7 @@ func asStrList(value any, where string, warnings *[]string) []string {
 	for position, item := range items {
 		switch v := item.(type) {
 		case string:
-			if text := trimSpace(v); text != "" {
+			if text := strings.TrimSpace(v); text != "" {
 				out = append(out, text)
 			} else {
 				*warnings = append(*warnings, fmt.Sprintf("%s[%d]: empty entry, ignoring it", where, position))

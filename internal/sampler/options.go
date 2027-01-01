@@ -5,13 +5,13 @@ import "github.com/gputop/gputop-go/internal/model"
 // DefaultIntervalS is the default sampling period in seconds.
 const DefaultIntervalS = 1.0
 
-// Interval floors and ceilings. The floor exists because a faster tick would
-// spend more time in procfs than in the data it collects, and the procfs scan
-// is the expensive part; the ceiling bounds set-interval so a key press cannot
-// park the loop for hours.
+// Interval floors and ceilings, shared with the config and state validators
+// through the model package: one pair of numbers so the TUI's +/- keys, a
+// hand-written interval_ms and a saved state block can never disagree about
+// the range.
 const (
-	MinIntervalS = 0.05
-	MaxIntervalS = 600.0
+	MinIntervalS = model.MinIntervalS
+	MaxIntervalS = model.MaxIntervalS
 )
 
 // Warning caps. A permanently missing file warns once and is bounded, so it
@@ -94,11 +94,5 @@ func clampInterval(intervalS float64) float64 {
 // ClampInterval floors and ceilings a sampling interval. Exported for the
 // TUI's +/- keys; the sampler's SetInterval uses the same clamp.
 func ClampInterval(intervalS float64) float64 {
-	if intervalS < MinIntervalS {
-		return MinIntervalS
-	}
-	if intervalS > MaxIntervalS {
-		return MaxIntervalS
-	}
-	return intervalS
+	return model.ClampIntervalS(intervalS)
 }

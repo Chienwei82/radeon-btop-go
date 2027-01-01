@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/gputop/gputop-go/internal/cli"
+	"github.com/gputop/gputop-go/internal/model"
 )
 
 func TestVersionFlagPrintsVersion(t *testing.T) {
@@ -66,6 +67,25 @@ func TestKindFlagValidatesNames(t *testing.T) {
 		}
 	}
 }
+
+func TestKindOverridePrefersFlagThenConfig(t *testing.T) {
+	for _, tc := range []struct {
+		flag, config string
+		want         *model.DeviceKind
+	}{
+		{"", "igpu", kindPtr(model.DeviceIGPU)},
+		{"dgpu", "igpu", kindPtr(model.DeviceDGPU)},
+		{"", "auto", nil},
+		{"auto", "igpu", nil},
+	} {
+		got := kindOverride(tc.flag, tc.config)
+		if (got == nil) != (tc.want == nil) || (got != nil && *got != *tc.want) {
+			t.Errorf("kindOverride(%q, %q) = %v, want %v", tc.flag, tc.config, got, tc.want)
+		}
+	}
+}
+
+func kindPtr(kind model.DeviceKind) *model.DeviceKind { return &kind }
 
 func TestCheckWithoutHardwareIsNotAnError(t *testing.T) {
 	// --check must answer "what can this machine show" even when the answer is

@@ -24,11 +24,8 @@ var (
 	engineActiveRe = regexp.MustCompile(`^drm-engine-active-([a-z0-9_]+)$`)
 	enginePeriodRe = regexp.MustCompile(`^drm-engine-period-([a-z0-9_]+)$`)
 	engineRe       = regexp.MustCompile(`^drm-engine-([a-z0-9_]+)$`)
-	// memoryRe matches the whole drm-{total,shared,resident,purgeable,memory}-*
-	// family plus the AMD-specific amd-requested-*/amd-evicted-*, so a new pool
-	// name added by the driver is captured without a code change.
-	memoryRe = regexp.MustCompile(
-		`^(?:drm-(?:total|shared|resident|purgeable|memory)|amd-requested|amd-evicted)-([a-z]+)$`)
+	// memoryRe matches the DRM memory families used to build process readings.
+	memoryRe = regexp.MustCompile(`^drm-(?:total|shared|resident|purgeable|memory)-([a-z]+)$`)
 )
 
 // engineBuckets maps driver engine names onto display buckets. Anything
